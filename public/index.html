@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ColorSort Racer — CodeGate School</title>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #0D0D1A;
+  --surface:   #14142B;
+  --surface2:  #1E1E3F;
+  --surface3:  #252550;
+  --border:    #2D2B6B;
+  --text:      #E8E8FF;
+  --muted:     #7B7BA8;
+  --accent:    #00F5FF;
+  --accent2:   #A855F7;
+  --gold:      #F59E0B;
+  --green:     #22C55E;
+  --red:       #EF4444;
+  --font-main: 'Segoe UI', system-ui, sans-serif;
+  --font-code: 'Consolas', 'Courier New', monospace;
+  --block-w:   52px;
+}
+
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: var(--font-main);
+  background: var(--bg);
+  color: var(--text);
+  touch-action: manipulation;
+}
+
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 0;
+  background:
+    radial-gradient(ellipse 60% 40% at 20% 10%, rgba(168,85,247,0.08) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 50% at 80% 90%, rgba(0,245,255,0.06) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+/* ── SCREENS ─────────────────────────────────────────────────────────────── */
+.screen { display: none !important; }
+.screen.active { display: flex !important; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LANDING
+══════════════════════════════════════════════════════════════════════════ */
+#screen-landing {
+  position: relative; z-index: 1;
+  flex-direction: column; align-items: center;
+  justify-content: center; min-height: 100vh;
+  padding: 20px; gap: 20px; overflow-y: auto;
+}
+
+.logo-title {
+  font-size: clamp(1.8rem, 6vw, 3rem);
+  font-weight: 900; letter-spacing: -2px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text; line-height: 1; text-align: center;
+}
+.logo-sub {
+  font-size: 0.8rem; color: var(--muted); letter-spacing: 3px;
+  text-transform: uppercase; margin-top: 5px; text-align: center;
+}
+.tagline {
+  font-size: 0.9rem; color: var(--muted); text-align: center;
+  max-width: 360px; line-height: 1.5;
+}
+
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 16px; padding: 24px;
+  width: 100%; max-width: 400px;
+}
+.card h2 { font-size: 1rem; font-weight: 700; margin-bottom: 18px; }
+
+.form-group { margin-bottom: 14px; }
+.form-group label {
+  display: block; font-size: 0.75rem; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px;
+}
+.form-group input {
+  width: 100%; padding: 11px 14px; background: var(--surface2);
+  border: 1px solid var(--border); border-radius: 8px; color: var(--text);
+  font-size: 1rem; font-family: var(--font-main);
+  transition: border-color 0.2s;
+}
+.form-group input:focus { outline: none; border-color: var(--accent); }
+
+.color-grid {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
+}
+.color-swatch {
+  width: 100%; aspect-ratio: 1; border-radius: 8px; cursor: pointer;
+  border: 3px solid transparent; transition: transform 0.15s, border-color 0.15s;
+  position: relative;
+}
+.color-swatch:hover { transform: scale(1.1); }
+.color-swatch.selected { border-color: white; transform: scale(1.1); }
+.color-swatch.taken {
+  opacity: 0.2; cursor: not-allowed; pointer-events: none;
+}
+.color-swatch.taken::after {
+  content: '✕'; position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1rem; color: white;
+}
+
+.btn {
+  width: 100%; padding: 13px; border-radius: 10px;
+  font-size: 1rem; font-weight: 700; cursor: pointer;
+  border: none; transition: opacity 0.2s, transform 0.1s;
+  font-family: var(--font-main);
+}
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: linear-gradient(135deg, var(--accent), #0088ff); color: #000; }
+.btn-secondary {
+  background: transparent; border: 1px solid var(--border);
+  color: var(--muted); font-size: 0.85rem; margin-top: 8px; padding: 10px;
+}
+.btn-secondary:hover { border-color: var(--accent2); color: var(--accent2); }
+
+.divider { text-align: center; font-size: 0.75rem; color: var(--muted); margin: 8px 0; }
+.error-msg { color: var(--red); font-size: 0.82rem; margin-top: 6px; min-height: 18px; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LOBBY
+══════════════════════════════════════════════════════════════════════════ */
+#screen-lobby {
+  position: relative; z-index: 1;
+  flex-direction: column; min-height: 100vh;
+  overflow-y: auto; padding: 20px;
+}
+.lobby-inner { max-width: 760px; margin: 0 auto; width: 100%; }
+
+.lobby-header { text-align: center; padding: 24px 0 20px; }
+.lobby-header h1 {
+  font-size: 1.8rem; font-weight: 900;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.lobby-subtitle { color: var(--muted); font-size: 0.88rem; margin-top: 5px; }
+
+.admin-lobby-label {
+  display: inline-block; background: var(--accent2); color: white;
+  font-size: 0.7rem; padding: 3px 10px; border-radius: 100px;
+  font-weight: 800; margin-bottom: 12px;
+}
+
+.section-label {
+  font-size: 0.72rem; text-transform: uppercase; letter-spacing: 2px;
+  color: var(--muted); margin-bottom: 10px; font-weight: 700;
+}
+
+.player-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px; margin: 12px 0 20px;
+}
+.player-card-lobby {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px; text-align: center;
+  position: relative; overflow: hidden;
+}
+.player-avatar {
+  width: 38px; height: 38px; border-radius: 50%; margin: 0 auto 7px;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 900; font-size: 1.1rem;
+}
+.player-name-label { font-size: 0.85rem; font-weight: 600; }
+.player-color-label { font-size: 0.7rem; color: var(--muted); margin-top: 2px; }
+.you-badge {
+  display: inline-block; background: var(--accent); color: #000;
+  font-size: 0.58rem; font-weight: 800; padding: 1px 5px; border-radius: 4px;
+  text-transform: uppercase; margin-top: 3px;
+}
+
+.waiting-msg {
+  text-align: center; padding: 28px; color: var(--muted);
+  background: var(--surface); border-radius: 12px;
+  border: 1px dashed var(--border); margin: 12px 0 20px;
+}
+.pulse {
+  display: inline-block; width: 9px; height: 9px;
+  background: var(--accent); border-radius: 50%;
+  animation: pulse 1.4s ease-in-out infinite; margin-right: 7px;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.7); }
+}
+
+.admin-controls { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.btn-start {
+  flex: 1; padding: 14px; background: linear-gradient(135deg, var(--green), #16a34a);
+  color: #000; font-weight: 800; font-size: 1rem; border: none;
+  border-radius: 10px; cursor: pointer;
+}
+.btn-reset {
+  padding: 14px 20px; background: transparent; border: 1px solid var(--red);
+  color: var(--red); border-radius: 10px; cursor: pointer; font-weight: 700;
+}
+
+.how-to-play {
+  margin-top: 16px; padding: 16px; background: var(--surface);
+  border-radius: 12px; border: 1px solid var(--border);
+  font-size: 0.83rem; color: var(--muted); line-height: 1.9;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   GAME
+══════════════════════════════════════════════════════════════════════════ */
+#screen-game {
+  flex-direction: column; height: 100vh; overflow: hidden; position: relative; z-index: 1;
+}
+
+.game-header {
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 8px 14px; display: flex; align-items: center;
+  gap: 14px; flex-shrink: 0; flex-wrap: wrap;
+}
+.game-title {
+  font-weight: 900; font-size: 1rem;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.header-stat { font-size: 0.8rem; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.header-stat strong { color: var(--text); font-family: var(--font-code); }
+.timer-display { font-family: var(--font-code); font-size: 1rem; color: var(--accent); font-weight: 700; }
+
+.admin-bar {
+  background: linear-gradient(90deg, rgba(168,85,247,0.15), rgba(0,245,255,0.08));
+  border-bottom: 1px solid rgba(168,85,247,0.3);
+  padding: 7px 14px; display: flex; align-items: center; gap: 10px;
+  font-size: 0.82rem; color: var(--accent2); flex-shrink: 0;
+}
+.admin-badge {
+  background: var(--accent2); color: white; font-size: 0.63rem;
+  font-weight: 800; padding: 2px 7px; border-radius: 4px; text-transform: uppercase;
+}
+.btn-sm {
+  padding: 5px 12px; border-radius: 6px; font-size: 0.78rem;
+  font-weight: 700; cursor: pointer; border: none;
+}
+.btn-sm-reset { background: var(--red); color: white; }
+
+/* Game body: track column + sidebar */
+.game-body {
+  flex: 1; display: grid;
+  grid-template-columns: 1fr 210px;
+  overflow: hidden;
+}
+
+/* Track area */
+.track-area {
+  display: flex; flex-direction: column;
+  padding: 12px; overflow-y: auto; gap: 12px;
+}
+
+/* Goal */
+.goal-container {
+  background: var(--surface); border-radius: 12px;
+  border: 1px solid var(--border); padding: 12px; flex-shrink: 0;
+}
+.goal-header { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+.goal-title { font-weight: 700; font-size: 0.88rem; }
+.goal-sub { font-size: 0.72rem; color: var(--muted); }
+.track-scroll { overflow-x: auto; padding-bottom: 3px; }
+.track { display: flex; gap: 4px; min-width: max-content; padding: 3px; }
+
+.block {
+  width: var(--block-w); height: 42px; border-radius: 8px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.6rem; font-weight: 800;
+  border: 2px solid rgba(0,0,0,0.2);
+  position: relative; user-select: none;
+}
+.block.goal-block { height: 34px; }
+.block-owner {
+  position: absolute; bottom: 2px; font-size: 0.5rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 90%; pointer-events: none;
+}
+.block.is-mine { border-color: white; box-shadow: 0 0 10px rgba(255,255,255,0.3); }
+.block.in-place { outline: 2px solid rgba(34,197,94,0.7); outline-offset: 1px; }
+
+.progress-bar-wrap {
+  background: var(--surface2); border-radius: 100px;
+  height: 5px; margin-top: 9px; overflow: hidden;
+}
+.progress-bar-fill {
+  height: 100%; border-radius: 100px;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  transition: width 0.4s ease;
+}
+.progress-label { font-size: 0.7rem; color: var(--muted); text-align: right; margin-top: 3px; }
+
+/* Live track */
+.live-track-container {
+  background: var(--surface); border-radius: 12px;
+  border: 1px solid var(--border); padding: 12px; flex-shrink: 0;
+}
+.live-track-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 9px; flex-wrap: wrap; gap: 6px;
+}
+.live-track-hint { font-size: 0.72rem; color: var(--muted); }
+.my-color-pill { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 700; }
+.color-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+
+.live-track-scroll { overflow-x: auto; padding-bottom: 6px; }
+.live-track-visual { display: flex; flex-direction: column; gap: 0; min-width: max-content; }
+
+.cars-layer {
+  display: flex; gap: 4px; padding: 0 3px;
+  height: 30px; align-items: flex-end;
+}
+.car-slot {
+  width: var(--block-w); height: 30px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  position: relative; gap: 1px;
+}
+.mini-car { font-size: 1rem; line-height: 1; transition: filter 0.2s; }
+.my-car-label {
+  position: absolute; top: -11px; left: 50%; transform: translateX(-50%);
+  font-size: 0.52rem; color: white; background: rgba(0,0,0,0.75);
+  padding: 1px 4px; border-radius: 3px; white-space: nowrap; pointer-events: none;
+}
+
+.blocks-layer { display: flex; gap: 4px; padding: 3px; }
+
+/* ── CONTROLS — the big redesign ─────────────────────────────────────── */
+.controls-bar {
+  background: var(--surface); border-top: 1px solid var(--border);
+  padding: 10px 14px 14px; flex-shrink: 0;
+}
+
+/* Two-row layout: top = move row, bottom = push row */
+.ctrl-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto;
+  gap: 8px;
+  max-width: 480px; margin: 0 auto;
+}
+.ctrl-btn {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 3px;
+  padding: 14px 10px;
+  border-radius: 12px; cursor: pointer;
+  border: none; font-family: var(--font-main);
+  font-weight: 800; font-size: 1.1rem; line-height: 1;
+  transition: transform 0.1s, opacity 0.15s;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  touch-action: manipulation;
+}
+.ctrl-btn:active { transform: scale(0.93); opacity: 0.8; }
+.ctrl-btn .label { font-size: 0.65rem; font-weight: 600; opacity: 0.75; letter-spacing: 0.5px; }
+.ctrl-btn .kbd { font-size: 0.58rem; background: rgba(0,0,0,0.25); padding: 1px 4px; border-radius: 3px; }
+
+.btn-move-left  { background: var(--surface2); border: 1px solid var(--border); color: var(--text); }
+.btn-move-right { background: var(--surface2); border: 1px solid var(--border); color: var(--text); }
+.btn-push-left  { background: rgba(0,245,255,0.12); border: 1px solid var(--accent); color: var(--accent); }
+.btn-push-right { background: rgba(0,245,255,0.12); border: 1px solid var(--accent); color: var(--accent); }
+
+.ctrl-hint {
+  text-align: center; font-size: 0.68rem; color: var(--muted);
+  margin-top: 6px;
+}
+
+/* ── SIDEBAR ──────────────────────────────────────────────────────────── */
+.sidebar {
+  background: var(--surface); border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.sidebar-tabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.tab-btn {
+  flex: 1; padding: 9px; font-size: 0.78rem; background: none;
+  border: none; color: var(--muted); cursor: pointer; font-weight: 600;
+  border-bottom: 2px solid transparent; transition: color 0.2s, border-color 0.2s;
+}
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+.tab-content { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+.tab-content.active { display: flex; }
+
+.players-list {
+  flex: 1; overflow-y: auto; padding: 8px;
+  display: flex; flex-direction: column; gap: 5px;
+}
+.player-row {
+  display: flex; align-items: center; gap: 7px;
+  padding: 7px 9px; background: var(--surface2);
+  border-radius: 7px; border: 1px solid transparent;
+}
+.player-row.is-me { border-color: rgba(0,245,255,0.3); }
+.player-row.offline { opacity: 0.45; }
+.player-dot-sm { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.player-row-name { font-size: 0.8rem; font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-tag {
+  font-size: 0.55rem; background: var(--accent); color: #000;
+  padding: 1px 4px; border-radius: 3px; font-weight: 800;
+}
+.block-badge {
+  font-size: 0.65rem; background: var(--surface3);
+  padding: 2px 5px; border-radius: 100px; color: var(--muted);
+  font-family: var(--font-code);
+}
+
+.chat-messages {
+  flex: 1; overflow-y: auto; padding: 9px;
+  display: flex; flex-direction: column; gap: 5px; font-size: 0.78rem;
+}
+.chat-msg { line-height: 1.4; }
+.chat-sys { color: var(--muted); font-style: italic; font-size: 0.73rem; }
+.chat-input-area {
+  padding: 8px; border-top: 1px solid var(--border); flex-shrink: 0;
+  display: flex; gap: 5px;
+}
+.chat-input {
+  flex: 1; background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 6px; padding: 7px 9px; color: var(--text);
+  font-size: 0.82rem; font-family: var(--font-main);
+}
+.chat-input:focus { outline: none; border-color: var(--accent); }
+.chat-send {
+  background: var(--accent); color: #000; border: none;
+  border-radius: 6px; padding: 7px 11px; cursor: pointer; font-weight: 700;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   WIN
+══════════════════════════════════════════════════════════════════════════ */
+#screen-win {
+  flex-direction: column; align-items: center;
+  justify-content: center; min-height: 100vh;
+  padding: 20px; gap: 20px; text-align: center;
+  overflow-y: auto; position: relative; z-index: 1;
+}
+
+.win-trophy { font-size: 4.5rem; animation: bounce 0.8s ease infinite alternate; }
+@keyframes bounce {
+  from { transform: translateY(0); }
+  to   { transform: translateY(-14px); }
+}
+.win-title {
+  font-size: 2.2rem; font-weight: 900;
+  background: linear-gradient(135deg, var(--gold), #f97316);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.win-subtitle { color: var(--muted); font-size: 0.95rem; }
+
+.win-stats { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
+.win-stat {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 14px 20px;
+}
+.win-stat-val { font-size: 1.8rem; font-weight: 900; font-family: var(--font-code); color: var(--accent); }
+.win-stat-label { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+
+.algo-box {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 14px; padding: 18px 22px; max-width: 500px; text-align: left;
+}
+.algo-box h3 { font-size: 0.95rem; font-weight: 800; margin-bottom: 9px; color: var(--accent); }
+.algo-box p { font-size: 0.83rem; color: var(--muted); line-height: 1.7; }
+.algo-box code {
+  font-family: var(--font-code); background: var(--surface2);
+  padding: 1px 5px; border-radius: 4px; color: var(--text); font-size: 0.8rem;
+}
+
+/* ── CONFETTI ─────────────────────────────────────────────────────────── */
+#confetti-canvas { position: fixed; inset: 0; pointer-events: none; z-index: 9999; }
+
+/* ── Scrollbar ────────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--surface3); border-radius: 3px; }
+
+/* ── MOBILE responsive ────────────────────────────────────────────────── */
+@media (max-width: 600px) {
+  .game-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr auto;
+  }
+  .sidebar {
+    border-left: none; border-top: 1px solid var(--border);
+    max-height: 180px;
+  }
+  :root { --block-w: 42px; }
+  .ctrl-btn { padding: 16px 8px; font-size: 1.3rem; }
+}
+</style>
+</head>
+<body>
+<canvas id="confetti-canvas"></canvas>
+
+<!-- ═══════════════ LANDING ══════════════════════════════════════════════ -->
+<div id="screen-landing" class="screen active">
+  <div>
+    <div class="logo-title">🏎️ ColorSort Racer</div>
+    <div class="logo-sub">CodeGate School · Intro to Algorithms</div>
+  </div>
+  <div class="tagline">Drive your ghost car, push your colored blocks, sort the track together!</div>
+
+  <!-- Player card -->
+  <div class="card" id="card-player">
+    <h2>🎮 Join the Game</h2>
+    <div class="form-group">
+      <label>Your Name</label>
+      <input type="text" id="inp-name" placeholder="e.g. Ahmad" maxlength="20" autocomplete="off">
+    </div>
+    <div class="form-group">
+      <label>Pick Your Color</label>
+      <div class="color-grid" id="color-grid"></div>
+    </div>
+    <div class="error-msg" id="join-error"></div>
+    <button class="btn btn-primary" id="btn-join">Join Game →</button>
+    <div class="divider">— or —</div>
+    <button class="btn btn-secondary" id="btn-show-admin">Admin Login</button>
+  </div>
+
+  <!-- Admin card -->
+  <div class="card" id="card-admin" style="display:none;">
+    <h2>👑 Admin Access</h2>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="inp-admin-pw" placeholder="Enter admin password">
+    </div>
+    <div class="error-msg" id="admin-error"></div>
+    <button class="btn btn-primary" id="btn-admin-login">Enter as Admin</button>
+    <div class="divider">— or —</div>
+    <button class="btn btn-secondary" id="btn-show-player">← Back to Player Join</button>
+  </div>
+</div>
+
+<!-- ═══════════════ LOBBY ═════════════════════════════════════════════════ -->
+<div id="screen-lobby" class="screen">
+  <div class="lobby-inner">
+    <div class="lobby-header">
+      <div id="lobby-admin-badge" style="display:none;">
+        <span class="admin-lobby-label">👑 Admin Mode</span>
+      </div>
+      <h1>🎮 Waiting Room</h1>
+      <div class="lobby-subtitle" id="lobby-subtitle">Waiting for players to join…</div>
+    </div>
+
+    <div class="section-label">Players (<span id="lobby-count">0</span>/15)</div>
+    <div class="player-grid" id="lobby-player-grid"></div>
+
+    <div id="admin-lobby-controls" style="display:none;">
+      <div class="admin-controls">
+        <button class="btn-start" id="btn-lobby-start">🚀 Start Game</button>
+        <button class="btn-reset" id="btn-lobby-reset">Reset</button>
+      </div>
+    </div>
+
+    <div class="how-to-play">
+      <div class="section-label" style="margin-bottom:6px;">How to Play</div>
+      🚗 Move your ghost car <strong style="color:var(--text)">left / right</strong> along the track<br>
+      🟦 <strong style="color:var(--text)">Push only your colored blocks</strong> — your car passes through others<br>
+      🎯 Match the <strong style="color:var(--text)">Target Order</strong> shown at the top<br>
+      🏆 Sort all blocks to win!
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ GAME ══════════════════════════════════════════════════ -->
+<div id="screen-game" class="screen">
+
+  <div class="admin-bar" id="game-admin-bar" style="display:none;">
+    <span class="admin-badge">Admin</span>
+    <span>Spectating</span>
+    <button class="btn-sm btn-sm-reset" id="btn-game-reset">🔄 Reset Game</button>
+  </div>
+
+  <div class="game-header">
+    <span class="game-title">🏎️ ColorSort</span>
+    <div class="header-stat">⏱ <strong class="timer-display" id="game-timer">0:00</strong></div>
+    <div class="header-stat">🔀 <strong id="game-moves">0</strong> moves</div>
+    <div class="header-stat">⚡ <strong id="progress-pct">0%</strong></div>
+  </div>
+
+  <div class="game-body">
+    <div class="track-area">
+
+      <!-- Goal -->
+      <div class="goal-container">
+        <div class="goal-header">
+          <span style="font-size:1.1rem">🎯</span>
+          <div>
+            <div class="goal-title">Target Order — sort to match this!</div>
+            <div class="goal-sub">Same colors must be grouped together</div>
+          </div>
+        </div>
+        <div class="track-scroll">
+          <div class="track" id="goal-track"></div>
+        </div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill" id="progress-bar" style="width:0%"></div>
+        </div>
+        <div class="progress-label" id="progress-label">0 / 0 in position</div>
+      </div>
+
+      <!-- Live track -->
+      <div class="live-track-container">
+        <div class="live-track-header">
+          <div>
+            <div class="section-label" style="margin-bottom:2px;">Live Track</div>
+            <div class="live-track-hint">White border = your blocks. Use controls below!</div>
+          </div>
+          <div class="my-color-pill">
+            <div class="color-dot" id="my-dot"></div>
+            <span id="my-name-label"></span>
+          </div>
+        </div>
+        <div class="live-track-scroll">
+          <div class="live-track-visual" id="live-track-visual">
+            <div class="cars-layer" id="cars-layer"></div>
+            <div class="blocks-layer" id="blocks-layer"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <div class="sidebar-tabs">
+        <button class="tab-btn active" data-tab="players">👥 Players</button>
+        <button class="tab-btn" data-tab="chat">💬 Chat</button>
+      </div>
+      <div class="tab-content active" id="tab-players">
+        <div class="players-list" id="sidebar-players"></div>
+      </div>
+      <div class="tab-content" id="tab-chat">
+        <div class="chat-messages" id="chat-messages"></div>
+        <div class="chat-input-area">
+          <input class="chat-input" id="chat-input" placeholder="Say something…" maxlength="150">
+          <button class="chat-send" id="chat-send">↑</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CONTROLS: big friendly buttons ─────────────────────────────── -->
+  <div class="controls-bar" id="controls-bar">
+    <div class="ctrl-grid">
+      <!-- Row 1: Move -->
+      <button class="ctrl-btn btn-move-left"  id="btn-left">
+        ◀◀ Move Left
+        <span class="label">A / ← key</span>
+      </button>
+      <button class="ctrl-btn btn-move-right" id="btn-right">
+        Move Right ▶▶
+        <span class="label">D / → key</span>
+      </button>
+      <!-- Row 2: Push -->
+      <button class="ctrl-btn btn-push-left"  id="btn-push-left">
+        ⬅ Push Block
+        <span class="label">Q key</span>
+      </button>
+      <button class="ctrl-btn btn-push-right" id="btn-push-right">
+        Push Block ➡
+        <span class="label">E key</span>
+      </button>
+    </div>
+    <div class="ctrl-hint">Move = drive your car &nbsp;|&nbsp; Push = shove YOUR block one step</div>
+  </div>
+
+</div>
+
+<!-- ═══════════════ WIN ═══════════════════════════════════════════════════ -->
+<div id="screen-win" class="screen">
+  <div class="win-trophy">🏆</div>
+  <div class="win-title">Sorted!</div>
+  <div class="win-subtitle" id="win-subtitle">Great teamwork!</div>
+  <div class="win-stats">
+    <div class="win-stat">
+      <div class="win-stat-val" id="win-time">0:00</div>
+      <div class="win-stat-label">Time</div>
+    </div>
+    <div class="win-stat">
+      <div class="win-stat-val" id="win-moves">0</div>
+      <div class="win-stat-label">Moves</div>
+    </div>
+    <div class="win-stat">
+      <div class="win-stat-val" id="win-players">0</div>
+      <div class="win-stat-label">Players</div>
+    </div>
+  </div>
+  <div class="algo-box">
+    <h3>🧠 What algorithm did you just run?</h3>
+    <p>
+      You just collaboratively performed <strong>Insertion Sort</strong>! Each player moved
+      their colored blocks into the correct grouped position — one push at a time.<br><br>
+      In Python code, this is:<br><br>
+      <code>for i in range(1, len(arr)):</code><br>
+      <code>&nbsp;&nbsp;key = arr[i]; j = i - 1</code><br>
+      <code>&nbsp;&nbsp;while j >= 0 and arr[j] > key:</code><br>
+      <code>&nbsp;&nbsp;&nbsp;&nbsp;arr[j+1] = arr[j]; j -= 1</code><br>
+      <code>&nbsp;&nbsp;arr[j+1] = key</code><br><br>
+      Each push you made IS that inner loop! 🎓 In <strong>CodeGate School</strong>,
+      you'll write this yourself in just a few months!
+    </p>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════════════════════════════════════════
+const socket = io();
+
+let myName      = null;   // null = not joined yet
+let myColorHex  = null;
+let isAdmin     = false;  // true = admin (no color, no name needed)
+let currentScreen = 'landing'; // 'landing'|'lobby'|'game'|'win'
+let gameState   = null;
+let selectedColor = null;
+let timerInterval = null;
+let startedAt   = null;
+
+// ── PALETTE (mirrors server) ───────────────────────────────────────────────
+const PALETTE = [
+  { name:'Red',    hex:'#EF4444' }, { name:'Blue',   hex:'#3B82F6' },
+  { name:'Green',  hex:'#22C55E' }, { name:'Yellow', hex:'#EAB308' },
+  { name:'Purple', hex:'#A855F7' }, { name:'Orange', hex:'#F97316' },
+  { name:'Pink',   hex:'#EC4899' }, { name:'Cyan',   hex:'#06B6D4' },
+  { name:'Lime',   hex:'#84CC16' }, { name:'Indigo', hex:'#6366F1' },
+  { name:'Rose',   hex:'#F43F5E' }, { name:'Teal',   hex:'#14B8A6' },
+  { name:'Amber',  hex:'#F59E0B' }, { name:'Violet', hex:'#7C3AED' },
+  { name:'Sky',    hex:'#0EA5E9' },
+];
+
+// ── SCREEN MANAGER ─────────────────────────────────────────────────────────
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + name).classList.add('active');
+  currentScreen = name;
+}
+
+// ── HELPERS ────────────────────────────────────────────────────────────────
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function textColor(hex) {
+  const r=parseInt(hex.slice(1,3),16), g=parseInt(hex.slice(3,5),16), b=parseInt(hex.slice(5,7),16);
+  return (0.299*r+0.587*g+0.114*b)/255 > 0.55 ? '#000' : '#fff';
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// COLOR GRID
+// ══════════════════════════════════════════════════════════════════════════════
+function buildColorGrid(takenHexes=[]) {
+  const grid = document.getElementById('color-grid');
+  grid.innerHTML = '';
+  PALETTE.forEach(c => {
+    const sw = document.createElement('div');
+    sw.className = 'color-swatch';
+    sw.style.background = c.hex;
+    sw.title = c.name;
+    if (takenHexes.includes(c.hex)) {
+      sw.classList.add('taken');
+    } else {
+      sw.addEventListener('click', () => {
+        document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('selected'));
+        sw.classList.add('selected');
+        selectedColor = c.hex;
+        document.getElementById('join-error').textContent = '';
+      });
+    }
+    if (c.hex === selectedColor) sw.classList.add('selected');
+    grid.appendChild(sw);
+  });
+}
+buildColorGrid();
+
+// ══════════════════════════════════════════════════════════════════════════════
+// LANDING — PLAYER JOIN
+// ══════════════════════════════════════════════════════════════════════════════
+document.getElementById('btn-join').addEventListener('click', doJoin);
+document.getElementById('inp-name').addEventListener('keydown', e => { if(e.key==='Enter') doJoin(); });
+
+function doJoin() {
+  const name = document.getElementById('inp-name').value.trim();
+  const err  = document.getElementById('join-error');
+  if (!name)          { err.textContent = 'Please enter your name.'; return; }
+  if (!selectedColor) { err.textContent = 'Please choose a color.'; return; }
+  err.textContent = 'Joining…';
+
+  socket.emit('join', { name, colorHex: selectedColor }, (res) => {
+    if (!res.ok) { err.textContent = res.error; return; }
+    myName     = name;
+    myColorHex = selectedColor;
+    // Go to lobby (next state_update will call renderLobby)
+    goToLobby();
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// LANDING — ADMIN LOGIN
+// ══════════════════════════════════════════════════════════════════════════════
+document.getElementById('btn-show-admin').addEventListener('click', () => {
+  document.getElementById('card-player').style.display = 'none';
+  document.getElementById('card-admin').style.display  = '';
+  document.getElementById('inp-admin-pw').focus();
+});
+document.getElementById('btn-show-player').addEventListener('click', () => {
+  document.getElementById('card-admin').style.display  = 'none';
+  document.getElementById('card-player').style.display = '';
+});
+document.getElementById('btn-admin-login').addEventListener('click', doAdminLogin);
+document.getElementById('inp-admin-pw').addEventListener('keydown', e => { if(e.key==='Enter') doAdminLogin(); });
+
+function doAdminLogin() {
+  const pw  = document.getElementById('inp-admin-pw').value;
+  const err = document.getElementById('admin-error');
+  err.textContent = 'Checking…';
+
+  socket.emit('admin_login', { password: pw }, (res) => {
+    if (!res.ok) { err.textContent = res.error || 'Wrong password'; return; }
+    isAdmin = true;
+    goToLobby(true);
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// SCREEN TRANSITIONS (called once — never re-called by state_update)
+// ══════════════════════════════════════════════════════════════════════════════
+function goToLobby(admin=false) {
+  showScreen('lobby');
+  if (admin || isAdmin) {
+    document.getElementById('lobby-admin-badge').style.display  = '';
+    document.getElementById('admin-lobby-controls').style.display = '';
+  }
+}
+
+function goToGame() {
+  showScreen('game');
+  if (isAdmin) {
+    document.getElementById('game-admin-bar').style.display = '';
+    document.getElementById('controls-bar').style.display   = 'none';
+  }
+  // Start timer
+  if (startedAt && !timerInterval) {
+    timerInterval = setInterval(updateTimer, 500);
+    updateTimer();
+  }
+}
+
+function goToWin() {
+  showScreen('win');
+  clearInterval(timerInterval);
+  timerInterval = null;
+  fireConfetti();
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// LOBBY CONTROLS
+// ══════════════════════════════════════════════════════════════════════════════
+document.getElementById('btn-lobby-start').addEventListener('click', () => {
+  socket.emit('start_game', (res) => {
+    if (res && !res.ok) alert(res.error || 'Cannot start');
+  });
+});
+document.getElementById('btn-lobby-reset').addEventListener('click', () => {
+  if (confirm('Reset everything?')) socket.emit('reset_game');
+});
+document.getElementById('btn-game-reset').addEventListener('click', () => {
+  if (confirm('Reset game?')) socket.emit('reset_game');
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+// SOCKET STATE UPDATES — only render, never navigate
+// ══════════════════════════════════════════════════════════════════════════════
+socket.on('state_update', (state) => {
+  gameState = state;
+
+  // Update color grid on landing (always)
+  const takenHexes = state.players.map(p => p.colorHex);
+  buildColorGrid(takenHexes);
+
+  if (state.phase === 'lobby') {
+    if (currentScreen === 'lobby') renderLobby(state);
+    // If still on landing (not yet joined), just update color grid — done above
+  }
+
+  if (state.phase === 'playing') {
+    // Navigate to game screen if needed
+    if (currentScreen === 'lobby' || currentScreen === 'landing') {
+      // Player or admin transitions to game
+      if (myName || isAdmin) {
+        if (state.startedAt) startedAt = state.startedAt;
+        goToGame();
+      }
+    }
+    if (currentScreen === 'game') renderGame(state);
+  }
+
+  if (state.phase === 'won') {
+    if (currentScreen === 'game') {
+      goToWin();
+    }
+    if (currentScreen === 'win') renderWin(state);
+    // Render win data (goToWin already switches screen, but renderWin populates it)
+    renderWin(state);
+  }
+});
+
+socket.on('force_reload', () => location.reload());
+
+// ══════════════════════════════════════════════════════════════════════════════
+// RENDER LOBBY
+// ══════════════════════════════════════════════════════════════════════════════
+function renderLobby(state) {
+  const players = state.players;
+  document.getElementById('lobby-count').textContent = players.length;
+  document.getElementById('lobby-subtitle').textContent = players.length === 0
+    ? 'Share the link — waiting for players!'
+    : `${players.length} player${players.length>1?'s':''} ready — waiting for admin to start!`;
+
+  const grid = document.getElementById('lobby-player-grid');
+  if (players.length === 0) {
+    grid.innerHTML = `<div class="waiting-msg"><span class="pulse"></span>No players yet. Share the link!</div>`;
+    return;
+  }
+  grid.innerHTML = '';
+  players.forEach(p => {
+    const isMe = p.name === myName;
+    const tc = textColor(p.colorHex);
+    const card = document.createElement('div');
+    card.className = 'player-card-lobby';
+    card.innerHTML = `
+      <div style="position:absolute;top:0;left:0;right:0;height:3px;background:${p.colorHex};border-radius:10px 10px 0 0;"></div>
+      <div class="player-avatar" style="background:${p.colorHex};color:${tc};">${esc(p.name.charAt(0).toUpperCase())}</div>
+      <div class="player-name-label">${esc(p.name)}</div>
+      <div class="player-color-label">${esc(p.color)}</div>
+      ${isMe ? '<div class="you-badge">You</div>' : ''}
+      ${!p.connected ? '<div style="font-size:0.65rem;color:var(--red);margin-top:3px;">offline</div>' : ''}
+    `;
+    grid.appendChild(card);
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// RENDER GAME
+// ══════════════════════════════════════════════════════════════════════════════
+function renderGame(state) {
+  const { players, blocks, goalOrder, moves } = state;
+  document.getElementById('game-moves').textContent = moves;
+
+  if (state.startedAt && !startedAt) {
+    startedAt = state.startedAt;
+    if (!timerInterval) { timerInterval = setInterval(updateTimer, 500); updateTimer(); }
+  }
+
+  const me = players.find(p => p.name === myName);
+  const myCarPos = me ? me.carPos : -1;
+
+  if (me) {
+    document.getElementById('my-dot').style.background = me.colorHex;
+    document.getElementById('my-name-label').textContent = me.name;
+  }
+
+  // Goal track
+  const goalEl = document.getElementById('goal-track');
+  goalEl.innerHTML = '';
+  goalOrder.forEach(id => {
+    const b = blocks.find(x => x.id === id);
+    if (!b) return;
+    const d = document.createElement('div');
+    d.className = 'block goal-block';
+    d.style.background = b.colorHex;
+    goalEl.appendChild(d);
+  });
+
+  // Progress
+  let correct = 0;
+  blocks.forEach((b, i) => { if (goalOrder[i] === b.id) correct++; });
+  const pct = blocks.length ? Math.round((correct/blocks.length)*100) : 0;
+  document.getElementById('progress-bar').style.width = pct + '%';
+  document.getElementById('progress-label').textContent = `${correct} / ${blocks.length} in correct position`;
+  document.getElementById('progress-pct').textContent = pct + '%';
+
+  // Cars layer
+  const carsEl = document.getElementById('cars-layer');
+  carsEl.innerHTML = '';
+  const slotMap = {};
+  for (let i=0;i<blocks.length;i++) slotMap[i]=[];
+  players.forEach(p => { if (p.carPos>=0 && p.carPos<blocks.length) slotMap[p.carPos].push(p); });
+  for (let i=0;i<blocks.length;i++) {
+    const slot = document.createElement('div');
+    slot.className = 'car-slot';
+    if (i === myCarPos && !isAdmin) {
+      const lbl = document.createElement('div');
+      lbl.className = 'my-car-label';
+      lbl.textContent = myName ? myName.split(' ')[0] : 'You';
+      slot.appendChild(lbl);
+    }
+    slotMap[i].forEach(p => {
+      const car = document.createElement('span');
+      car.className = 'mini-car';
+      car.style.color = p.colorHex;
+      car.title = p.name;
+      car.textContent = '🚗';
+      slot.appendChild(car);
+    });
+    carsEl.appendChild(slot);
+  }
+
+  // Blocks layer
+  const blocksEl = document.getElementById('blocks-layer');
+  blocksEl.innerHTML = '';
+  blocks.forEach((b, idx) => {
+    const d = document.createElement('div');
+    d.className = 'block';
+    d.style.background = b.colorHex;
+    d.style.color = textColor(b.colorHex);
+    if (b.colorHex === myColorHex) d.classList.add('is-mine');
+    if (goalOrder[idx] === b.id) d.classList.add('in-place');
+    const owner = document.createElement('div');
+    owner.className = 'block-owner';
+    owner.textContent = b.ownerName.split(' ')[0];
+    d.appendChild(owner);
+    blocksEl.appendChild(d);
+  });
+
+  // Scroll to my car
+  if (myCarPos >= 0) {
+    const scrollEl = document.querySelector('.live-track-scroll');
+    const targetX = myCarPos * (parseInt(getComputedStyle(document.documentElement).getPropertyValue('--block-w')) + 4);
+    if (scrollEl) scrollEl.scrollLeft = Math.max(0, targetX - scrollEl.clientWidth/2);
+  }
+
+  // Sidebar players
+  renderSidebarPlayers(players, blocks, goalOrder);
+}
+
+function renderSidebarPlayers(players, blocks, goalOrder) {
+  const el = document.getElementById('sidebar-players');
+  el.innerHTML = '';
+  const stats = {};
+  players.forEach(p => stats[p.colorHex] = {correct:0,total:0});
+  goalOrder.forEach((id, idx) => {
+    const b = blocks.find(x => x.id === id);
+    if (!b || !stats[b.colorHex]) return;
+    stats[b.colorHex].total++;
+    if (blocks[idx] && blocks[idx].id === id) stats[b.colorHex].correct++;
+  });
+  players.forEach(p => {
+    const isMe = p.name === myName;
+    const s = stats[p.colorHex]||{correct:0,total:0};
+    const row = document.createElement('div');
+    row.className = `player-row${isMe?' is-me':''}${!p.connected?' offline':''}`;
+    row.innerHTML = `
+      <div class="player-dot-sm" style="background:${p.colorHex}"></div>
+      <div style="flex:1;min-width:0;">
+        <div class="player-row-name">${esc(p.name)}${isMe?' <span class="me-tag">YOU</span>':''}</div>
+      </div>
+      <span class="block-badge">${s.correct}/${s.total}</span>
+    `;
+    el.appendChild(row);
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// CONTROLS
+// ══════════════════════════════════════════════════════════════════════════════
+function moveCar(dir)   { socket.emit('move_car',   { direction: dir }); }
+function pushBlock(dir) { socket.emit('push_block', { direction: dir }); }
+
+// Button events — use both click AND touchstart/touchend to avoid 300ms delay
+function addCtrlBtn(id, fn) {
+  const btn = document.getElementById(id);
+  let touched = false;
+
+  btn.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    touched = true;
+    fn();
+    // Auto-repeat on hold
+    const interval = setInterval(fn, 150);
+    const stop = () => { clearInterval(interval); btn.removeEventListener('touchend', stop); btn.removeEventListener('touchcancel', stop); };
+    btn.addEventListener('touchend', stop);
+    btn.addEventListener('touchcancel', stop);
+  }, { passive: false });
+
+  btn.addEventListener('click', () => {
+    if (touched) { touched = false; return; } // already fired
+    fn();
+  });
+}
+
+addCtrlBtn('btn-left',       () => moveCar('left'));
+addCtrlBtn('btn-right',      () => moveCar('right'));
+addCtrlBtn('btn-push-left',  () => pushBlock('left'));
+addCtrlBtn('btn-push-right', () => pushBlock('right'));
+
+// Keyboard — with auto-repeat
+const keysHeld = new Set();
+document.addEventListener('keydown', e => {
+  if (gameState?.phase !== 'playing') return;
+  if (['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+  if (keysHeld.has(e.key)) return;
+  keysHeld.add(e.key);
+  if (e.key==='ArrowLeft'  || e.key==='a' || e.key==='A') moveCar('left');
+  if (e.key==='ArrowRight' || e.key==='d' || e.key==='D') moveCar('right');
+  if (e.key==='q' || e.key==='Q') pushBlock('left');
+  if (e.key==='e' || e.key==='E') pushBlock('right');
+  if (['ArrowLeft','ArrowRight'].includes(e.key)) e.preventDefault();
+});
+document.addEventListener('keyup', e => keysHeld.delete(e.key));
+
+// ══════════════════════════════════════════════════════════════════════════════
+// CHAT
+// ══════════════════════════════════════════════════════════════════════════════
+function sendChat() {
+  const inp = document.getElementById('chat-input');
+  const txt = inp.value.trim();
+  if (!txt) return;
+  socket.emit('chat_msg', { text: txt });
+  inp.value = '';
+}
+document.getElementById('chat-send').addEventListener('click', sendChat);
+document.getElementById('chat-input').addEventListener('keydown', e => { if(e.key==='Enter') sendChat(); });
+
+function appendChat(msg) {
+  const el = document.getElementById('chat-messages');
+  if (!el) return;
+  const d = document.createElement('div');
+  d.className = msg.type==='system' ? 'chat-msg chat-sys' : 'chat-msg';
+  if (msg.type==='system') {
+    d.textContent = msg.text;
+  } else {
+    d.innerHTML = `<span style="font-weight:700;color:${msg.colorHex}">${esc(msg.name)}:</span> <span style="color:var(--muted)">${esc(msg.text)}</span>`;
+  }
+  el.appendChild(d);
+  el.scrollTop = el.scrollHeight;
+}
+socket.on('chat', appendChat);
+socket.on('chat_history', msgs => msgs.forEach(appendChat));
+
+// ══════════════════════════════════════════════════════════════════════════════
+// TABS
+// ══════════════════════════════════════════════════════════════════════════════
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-'+tab).classList.add('active');
+  });
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+// TIMER
+// ══════════════════════════════════════════════════════════════════════════════
+function updateTimer() {
+  if (!startedAt) return;
+  const s = Math.floor((Date.now()-startedAt)/1000);
+  document.getElementById('game-timer').textContent =
+    `${Math.floor(s/60)}:${(s%60).toString().padStart(2,'0')}`;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// WIN
+// ══════════════════════════════════════════════════════════════════════════════
+function renderWin(state) {
+  const s = state.startedAt ? Math.floor((Date.now()-state.startedAt)/1000) : 0;
+  document.getElementById('win-time').textContent = `${Math.floor(s/60)}:${(s%60).toString().padStart(2,'0')}`;
+  document.getElementById('win-moves').textContent = state.moves;
+  document.getElementById('win-players').textContent = state.players.length;
+  document.getElementById('win-subtitle').textContent = state.winner
+    ? `🎉 ${state.winner} made the final move! Amazing teamwork!`
+    : 'Great teamwork everyone!';
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// CONFETTI
+// ══════════════════════════════════════════════════════════════════════════════
+function fireConfetti() {
+  const canvas = document.getElementById('confetti-canvas');
+  canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+  const ctx = canvas.getContext('2d');
+  const cols = ['#EF4444','#3B82F6','#22C55E','#EAB308','#A855F7','#F97316','#06B6D4'];
+  const pieces = Array.from({length:200}, () => ({
+    x: Math.random()*canvas.width, y: -Math.random()*canvas.height*0.5,
+    w: Math.random()*10+6, h: Math.random()*6+4,
+    color: cols[Math.floor(Math.random()*cols.length)],
+    vy: Math.random()*3+2, vx: (Math.random()-0.5)*2,
+    angle: Math.random()*Math.PI*2, spin: (Math.random()-0.5)*0.15,
+  }));
+  let f=0;
+  (function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    pieces.forEach(p=>{
+      p.y+=p.vy; p.x+=p.vx; p.angle+=p.spin;
+      ctx.save(); ctx.translate(p.x+p.w/2,p.y+p.h/2); ctx.rotate(p.angle);
+      ctx.fillStyle=p.color; ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);
+      ctx.restore();
+    });
+    if(++f<200) requestAnimationFrame(draw);
+    else ctx.clearRect(0,0,canvas.width,canvas.height);
+  })();
+}
+</script>
+</body>
+</html>
